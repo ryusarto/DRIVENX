@@ -1,0 +1,7 @@
+{
+  "client_id": "SEU_CLIENT_ID.apps.googleusercontent.com",
+  "client_secret": "SUA_CLIENT_SECRET",
+  "refresh_token": "SEU_REFRESH_TOKEN",
+  "access_token": "",
+  "root_folder_id": "root"
+}
