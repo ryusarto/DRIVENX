@@ -5,11 +5,30 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include <curl/curl.h>
 #include <jansson.h>
 
 namespace {
+
+constexpr uint64_t kFat32SplitThreshold = 4290000000ULL;
+constexpr uint64_t kSplitPartBytes      = 0x80000000ULL; // 2 GiB por parte (seguro no FAT32)
+
+void removeFileOrSplitDir(const std::string& path) {
+    struct stat st {};
+    if (stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
+        for (int i = 0; i < 64; ++i) {
+            char p[560];
+            snprintf(p, sizeof(p), "%s/%02d", path.c_str(), i);
+            if (unlink(p) != 0) break;
+        }
+        rmdir(path.c_str());
+    } else {
+        remove(path.c_str());
+    }
+}
 
 size_t writeToString(void* ptr, size_t size, size_t nmemb, void* userdata) {
     auto* out = static_cast<std::string*>(userdata);
@@ -19,6 +38,12 @@ size_t writeToString(void* ptr, size_t size, size_t nmemb, void* userdata) {
 
 struct FileDownloadCtx {
     FILE* fp = nullptr;
+    char* io_buf = nullptr;
+    size_t io_buf_sz = 0;
+    bool is_split = false;
+    std::string split_dir;
+    int part_idx = 0;
+    uint64_t part_written = 0;
     uint64_t downloaded = 0;
     uint64_t total = 0;
     std::chrono::steady_clock::time_point start_time;
@@ -29,7 +54,33 @@ struct FileDownloadCtx {
 size_t writeToFile(void* ptr, size_t size, size_t nmemb, void* userdata) {
     auto* ctx = static_cast<FileDownloadCtx*>(userdata);
     size_t bytes = size * nmemb;
-    size_t written = fwrite(ptr, 1, bytes, ctx->fp);
+    size_t written = 0;
+
+    if (!ctx->is_split) {
+        written = fwrite(ptr, 1, bytes, ctx->fp);
+    } else {
+        const auto* p = static_cast<const uint8_t*>(ptr);
+        size_t rem = bytes;
+        while (rem > 0) {
+            if (ctx->part_written >= kSplitPartBytes) {
+                if (ctx->fp) { fflush(ctx->fp); fclose(ctx->fp); ctx->fp = nullptr; }
+                ctx->part_idx++;
+                ctx->part_written = 0;
+                char ppath[560];
+                snprintf(ppath, sizeof(ppath), "%s/%02d", ctx->split_dir.c_str(), ctx->part_idx);
+                ctx->fp = fopen(ppath, "wb");
+                if (!ctx->fp) return 0;
+                if (ctx->io_buf) setvbuf(ctx->fp, ctx->io_buf, _IOFBF, ctx->io_buf_sz);
+            }
+            uint64_t room = kSplitPartBytes - ctx->part_written;
+            size_t chunk = (rem < room) ? rem : static_cast<size_t>(room);
+            if (fwrite(p, 1, chunk, ctx->fp) != chunk) return 0;
+            ctx->part_written += chunk;
+            p += chunk;
+            rem -= chunk;
+            written += chunk;
+        }
+    }
     ctx->downloaded += written;
 
     auto now = std::chrono::steady_clock::now();
@@ -230,19 +281,21 @@ DevicePollResult GDriveClient::pollDeviceToken(const std::string& client_id, con
 }
 
 bool GDriveClient::exchangeAuthCode(const std::string& client_id, const std::string& client_secret,
-                                    const std::string& auth_code, std::string& error_out) {
+                                    const std::string& auth_code, const std::string& redirect_uri,
+                                    std::string& error_out) {
     CURL* curl = curl_easy_init();
     if (!curl) {
         error_out = "Falha ao inicializar libcurl.";
         return false;
     }
 
+    std::string redir = redirect_uri.empty() ? "http://127.0.0.1" : redirect_uri;
     std::string response;
     std::string post_fields = "grant_type=authorization_code"
                               "&code=" + urlEncode(auth_code) +
                               "&client_id=" + urlEncode(client_id) +
                               "&client_secret=" + urlEncode(client_secret) +
-                              "&redirect_uri=" + urlEncode("http://127.0.0.1");
+                              "&redirect_uri=" + urlEncode(redir);
 
     curl_easy_setopt(curl, CURLOPT_URL, "https://oauth2.googleapis.com/token");
     curl_easy_setopt(curl, CURLOPT_POST, 1L);
@@ -441,7 +494,16 @@ bool GDriveClient::listFolder(const std::string& folder_id, std::vector<DriveEnt
 
 bool GDriveClient::downloadFile(const std::string& file_id, const std::string& local_path,
                                 uint64_t expected_size, ProgressCallback on_progress, std::string& error_out) {
-    FILE* fp = fopen(local_path.c_str(), "wb");
+    removeFileOrSplitDir(local_path);
+    bool is_split = (expected_size >= kFat32SplitThreshold);
+    FILE* fp = nullptr;
+    if (is_split) {
+        mkdir(local_path.c_str(), 0777);
+        std::string p0 = local_path + "/00";
+        fp = fopen(p0.c_str(), "wb");
+    } else {
+        fp = fopen(local_path.c_str(), "wb");
+    }
     if (!fp) {
         error_out = "Nao foi possivel criar arquivo temporario: " + local_path;
         return false;
@@ -459,6 +521,10 @@ bool GDriveClient::downloadFile(const std::string& file_id, const std::string& l
 
     FileDownloadCtx ctx;
     ctx.fp = fp;
+    ctx.io_buf = io_buf;
+    ctx.io_buf_sz = sizeof(io_buf);
+    ctx.is_split = is_split;
+    ctx.split_dir = local_path;
     ctx.total = expected_size;
     ctx.start_time = std::chrono::steady_clock::now();
     ctx.last_ui = ctx.start_time;
@@ -483,15 +549,15 @@ bool GDriveClient::downloadFile(const std::string& file_id, const std::string& l
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code);
     curl_slist_free_all(headers);
     curl_easy_cleanup(curl);
-    fclose(fp);
+    if (ctx.fp) { fflush(ctx.fp); fclose(ctx.fp); }
 
     if (res != CURLE_OK) {
-        remove(local_path.c_str());
+        removeFileOrSplitDir(local_path);
         error_out = std::string("Falha no download: ") + curl_easy_strerror(res);
         return false;
     }
     if (http_code != 200) {
-        remove(local_path.c_str());
+        removeFileOrSplitDir(local_path);
         error_out = "Google Drive download HTTP " + std::to_string(http_code);
         return false;
     }

@@ -321,10 +321,10 @@ bool runGuidedSetup(GDriveClient& client, PadState& pad) {
         gfx_text(rx, cy + 138, 16.0f, GD_TEXT(), "1. Aponte a câmera do celular para o QR Code ao lado");
         gfx_text(rx, cy + 166, 15.0f, GD_MUTED(), "   (mesmo Wi-Fi do Switch) ou digite o endereço azul.");
         gfx_text(rx, cy + 204, 16.0f, GD_TEXT(), "2. No Google Cloud: ative a Google Drive API e crie");
-        gfx_text(rx, cy + 232, 15.0f, GD_MUTED(), "   um cliente tipo 'App para computador (Desktop app)'.");
+        gfx_text(rx, cy + 232, 15.0f, GD_MUTED(), "   um cliente tipo 'Aplicativo da Web' (URI na página).");
         gfx_text(rx, cy + 270, 16.0f, GD_TEXT(), "3. Em 'Público-alvo -> Usuários de teste', adicione");
         gfx_text(rx, cy + 298, 15.0f, GD_RED(), "   o SEU próprio Gmail (obrigatório p/ não dar Erro 403!).");
-        gfx_text(rx, cy + 336, 16.0f, GD_TEXT(), "4. Cole Client ID + Secret no celular, faça login e envie.");
+        gfx_text(rx, cy + 336, 16.0f, GD_TEXT(), "4. Cole Client ID + Secret no celular e entre — volta sozinho!");
 
         if (!err_msg.empty()) {
             gfx_rounded_rect(rx, cy + 376, 540, 46, 10, gfx_rgb(253, 237, 237));
@@ -348,7 +348,7 @@ bool runGuidedSetup(GDriveClient& client, PadState& pad) {
             if (web_ok && web.poll(payload) && payload.received) {
                 drawDriveModal("Conectando ao Google Drive...", "Trocando código por refresh_token permanente...", "", -1.0, GD_BLUE(), "");
                 std::string oerr;
-                if (client.exchangeAuthCode(payload.client_id, payload.client_secret, payload.auth_code, oerr)) {
+                if (client.exchangeAuthCode(payload.client_id, payload.client_secret, payload.auth_code, payload.redirect_uri, oerr)) {
                     std::string serr;
                     client.saveConfig(CONFIG_PATH, serr);
                     web.stop();
@@ -520,11 +520,7 @@ int main(int argc, char* argv[]) {
                 continue;
             }
 
-            if (target.size > FAT32_MAX_BYTES) {
-                status = "Arquivo > 4 GB (limite do SD FAT32).";
-                drawUI(stack, entries, selected, protect_configs, status);
-                continue;
-            }
+            // Arquivos > 4 GB agora sao divididos automaticamente em partes de 2 GB no FAT32!
 
             drawDriveModal("Baixando do Google Drive...", target.name,
                            "Destino: " + previewInstallTarget(target.name, target.size), 0.0, GD_BLUE(), "");

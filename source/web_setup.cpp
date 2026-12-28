@@ -13,6 +13,8 @@
 
 namespace {
 
+constexpr const char* kCallbackUrl = "https://ryusarto.github.io/DRIVENX/callback.html";
+
 std::string urlDecode(const std::string& in) {
     std::string out;
     out.reserve(in.size());
@@ -53,7 +55,6 @@ std::string extractFormField(const std::string& body, const std::string& key) {
     return "";
 }
 
-// Se o usuario colar a URL inteira (http://127.0.0.1/?code=4/0A...&scope=...), extrai so o code!
 std::string extractGoogleCode(const std::string& raw) {
     std::string s = trim(raw);
     auto pos = s.find("code=");
@@ -66,58 +67,65 @@ std::string extractGoogleCode(const std::string& raw) {
     return s;
 }
 
-const char* kSetupHtml = R"HTML(<!doctype html>
+std::string buildSetupHtml(const std::string& switch_url) {
+    std::string html = R"HTML(<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DriveNX — Conectar Google Drive</title>
 <style>
 body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#f8f9fb;color:#1f2937;margin:0;padding:18px}
 .card{max-width:480px;margin:0 auto;background:#fff;border-radius:18px;padding:22px;box-shadow:0 6px 24px rgba(0,0,0,.07)}
 h1{font-size:21px;margin:0 0 6px;color:#111827}
-p{font-size:14px;color:#4b5563;line-height:1.45;margin:6px 0 14px}
+p{font-size:14px;color:#4b5563;line-height:1.45;margin:6px 0 12px}
 label{display:block;font-size:13px;font-weight:600;margin:12px 0 5px}
 input{width:100%;box-sizing:border-box;padding:12px;border:1px solid #d1d5db;border-radius:10px;font-size:15px}
-button{width:100%;padding:13px;border:0;border-radius:12px;font-size:15px;font-weight:600;cursor:pointer;margin-top:12px}
-.btn1{background:#1a73e8;color:#fff}.btn2{background:#16a34a;color:#fff}
-.step{background:#f3f4f6;border-radius:12px;padding:12px;font-size:13px;margin-bottom:14px}
+button{width:100%;padding:14px;border:0;border-radius:12px;font-size:15px;font-weight:600;cursor:pointer;margin-top:14px}
+.btn1{background:#1a73e8;color:#fff}
+.step{background:#f3f4f6;border-radius:12px;padding:13px;font-size:13px;line-height:1.5;margin-bottom:14px}
+.uri{background:#fff;border:1px dashed #9ca3af;border-radius:8px;padding:7px 9px;font-family:monospace;font-size:12px;margin:6px 0;word-break:break-all;user-select:all}
 </style></head><body><div class="card">
-<h1>DriveNX — Setup pelo Celular</h1>
-<p>Cole suas credenciais aqui — zero digitação no Switch!</p>
+<h1>DriveNX — Setup Automático</h1>
+<p>Cole suas chaves abaixo e clique em entrar — <b>volta sozinho pro Switch</b> sem copiar link!</p>
 <div class="step">
 <b>Google Cloud (1 vez — 2 min):</b><br>
-1. console.cloud.google.com → ative a <b>Google Drive API</b><br>
-2. Em <b>Google Auth Platform → Clientes → + Criar cliente</b> → tipo <b>App para computador (Desktop app)</b><br>
-   <span style="color:#b91c1c"><b>Atenção:</b> NÃO use "TV e entrada limitada" (dá Erro 400).</span><br>
-3. Em <b>Google Auth Platform → Público-alvo → Usuários de teste → + Adicionar usuários</b>, adicione o <b>seu e-mail Gmail</b> e salve (sem isso dá Erro 403!).
+1. Acesse <b>console.cloud.google.com</b> → ative a <b>Google Drive API</b><br>
+2. Em <b>Google Auth Platform → Público-alvo → Usuários de teste</b>, adicione o <b>seu Gmail</b> e salve.<br>
+3. Em <b>Clientes → + Criar cliente</b> → tipo <b>Aplicativo da Web</b>.<br>
+4. Em <b>URIs de redirecionamento autorizados</b>, cole exatamente:<br>
+<div class="uri">https://ryusarto.github.io/DRIVENX/callback.html</div>
 </div>
-<form method="POST" action="/save">
-<label>1. Client ID (Desktop app)</label>
-<input id="cid" name="client_id" placeholder="123456...apps.googleusercontent.com" required>
+<form method="POST" action="/prepare">
+<label>1. Client ID (Aplicativo da Web)</label>
+<input name="client_id" placeholder="123456...apps.googleusercontent.com" required>
 <label>2. Client Secret</label>
-<input id="csec" name="client_secret" placeholder="GOCSPX-..." required>
-<button type="button" class="btn1" onclick="openGoogle()">Abrir login do Google</button>
-<p style="font-size:12px;margin-top:8px">Depois de clicar em <b>Permitir</b>, o navegador vai mostrar uma página <code>http://127.0.0.1/?code=...</code> (pode dar erro de conexão — é normal!). <b>Copie a URL inteira</b> da barra de endereço e cole abaixo:</p>
-<label>3. Cole a URL (ou código) aqui</label>
-<input name="auth_code" placeholder="http://127.0.0.1/?code=4/0A..." required>
-<button type="submit" class="btn2">Enviar para o Switch</button>
-</form></div>
-<script>
-function openGoogle(){
-  var cid=document.getElementById('cid').value.trim();
-  if(!cid){alert('Cole o Client ID primeiro!');return;}
-  var u='https://accounts.google.com/o/oauth2/v2/auth?client_id='+encodeURIComponent(cid)
-    +'&redirect_uri='+encodeURIComponent('http://127.0.0.1')
-    +'&response_type=code&access_type=offline&prompt=consent'
-    +'&scope='+encodeURIComponent('https://www.googleapis.com/auth/drive.readonly');
-  window.open(u,'_blank');
+<input name="client_secret" placeholder="GOCSPX-..." required>
+<button type="submit" class="btn1">Entrar com Google (Automático)</button>
+</form>
+</div></body></html>)HTML";
+    (void)switch_url;
+    return html;
 }
-</script></body></html>)HTML";
 
 const char* kDoneHtml = R"HTML(<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DriveNX Conectado</title>
-<style>body{font-family:-apple-system,sans-serif;background:#f0fdf4;color:#14532d;text-align:center;padding:48px 20px}
+<title>DriveNX Conectado!</title>
+<style>body{font-family:-apple-system,sans-serif;background:#f0fdf4;color:#14532d;text-align:center;padding:56px 20px}
 h1{font-size:24px}p{font-size:15px}</style></head>
-<body><h1>Enviado para o Switch!</h1><p>Olhe para a tela do Nintendo Switch — ele está conectando no seu Google Drive agora.</p></body></html>)HTML";
+<body><h1>Conectado no Switch!</h1><p>Pode fechar esta aba — olhe para a tela do Nintendo Switch, seu Google Drive já está abrindo.</p></body></html>)HTML";
+
+std::string urlEncodeSimple(const std::string& v) {
+    static const char* hex = "0123456789ABCDEF";
+    std::string out;
+    for (unsigned char c : v) {
+        if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
+            out.push_back(static_cast<char>(c));
+        } else {
+            out.push_back('%');
+            out.push_back(hex[c >> 4]);
+            out.push_back(hex[c & 0xF]);
+        }
+    }
+    return out;
+}
 
 } // namespace
 
@@ -170,7 +178,6 @@ bool PhoneSetupServer::poll(PhoneSetupPayload& out_payload) {
     int cfd = accept(server_fd_, reinterpret_cast<struct sockaddr*>(&cli), &clilen);
     if (cfd < 0) return false;
 
-    // Timeout curto de leitura no cliente
     struct timeval tv {2, 0};
     setsockopt(cfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 
@@ -180,7 +187,6 @@ bool PhoneSetupServer::poll(PhoneSetupPayload& out_payload) {
     if (n > 0) {
         buf[n] = '\0';
         req.assign(buf, static_cast<size_t>(n));
-        // Se for POST e o corpo vier em segundo pacote
         auto hdr_end = req.find("\r\n\r\n");
         if (hdr_end != std::string::npos && req.rfind("POST ", 0) == 0) {
             auto cl_pos = req.find("Content-Length:");
@@ -197,31 +203,57 @@ bool PhoneSetupServer::poll(PhoneSetupPayload& out_payload) {
     }
 
     bool got_creds = false;
-    const char* resp_body = kSetupHtml;
+    auto hdr_end = req.find("\r\n\r\n");
+    std::string body = (hdr_end != std::string::npos) ? req.substr(hdr_end + 4) : "";
 
-    if (req.rfind("POST /save", 0) == 0) {
-        auto hdr_end = req.find("\r\n\r\n");
-        std::string body = (hdr_end != std::string::npos) ? req.substr(hdr_end + 4) : "";
-        std::string cid = extractFormField(body, "client_id");
-        std::string csec = extractFormField(body, "client_secret");
-        std::string code = extractGoogleCode(extractFormField(body, "auth_code"));
-        if (!cid.empty() && !csec.empty() && !code.empty()) {
-            out_payload.client_id = cid;
-            out_payload.client_secret = csec;
-            out_payload.auth_code = code;
-            out_payload.received = true;
-            got_creds = true;
-            resp_body = kDoneHtml;
-        }
+    if (req.rfind("POST /prepare", 0) == 0) {
+        // Guarda client_id + secret no Switch e redireciona automaticamente para o Google OAuth!
+        pending_client_id_ = extractFormField(body, "client_id");
+        pending_client_secret_ = extractFormField(body, "client_secret");
+        pending_redirect_uri_ = kCallbackUrl;
+
+        std::string google_url =
+            "https://accounts.google.com/o/oauth2/v2/auth"
+            "?client_id=" + urlEncodeSimple(pending_client_id_) +
+            "&redirect_uri=" + urlEncodeSimple(kCallbackUrl) +
+            "&response_type=code&access_type=offline&prompt=consent"
+            "&scope=" + urlEncodeSimple("https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.file") +
+            "&state=" + urlEncodeSimple(url_);
+
+        std::string resp = "HTTP/1.1 302 Found\r\nLocation: " + google_url + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+        send(cfd, resp.c_str(), resp.size(), 0);
+        close(cfd);
+        return false;
     }
 
+    if (req.rfind("POST /callback", 0) == 0) {
+        std::string code = extractGoogleCode(extractFormField(body, "auth_code"));
+        if (!pending_client_id_.empty() && !pending_client_secret_.empty() && !code.empty()) {
+            out_payload.client_id = pending_client_id_;
+            out_payload.client_secret = pending_client_secret_;
+            out_payload.auth_code = code;
+            out_payload.redirect_uri = pending_redirect_uri_;
+            out_payload.received = true;
+            got_creds = true;
+        }
+        std::string resp_body = kDoneHtml;
+        char hdr[256];
+        snprintf(hdr, sizeof(hdr),
+                 "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n",
+                 resp_body.size());
+        send(cfd, hdr, strlen(hdr), 0);
+        send(cfd, resp_body.c_str(), resp_body.size(), 0);
+        close(cfd);
+        return got_creds;
+    }
+
+    std::string resp_body = buildSetupHtml(url_);
     char hdr[256];
-    size_t body_len = strlen(resp_body);
     snprintf(hdr, sizeof(hdr),
              "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n",
-             body_len);
+             resp_body.size());
     send(cfd, hdr, strlen(hdr), 0);
-    send(cfd, resp_body, body_len, 0);
+    send(cfd, resp_body.c_str(), resp_body.size(), 0);
     close(cfd);
-    return got_creds;
+    return false;
 }

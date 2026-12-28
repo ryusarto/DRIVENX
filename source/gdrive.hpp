@@ -48,9 +48,10 @@ public:
     DevicePollResult pollDeviceToken(const std::string& client_id, const std::string& client_secret,
                                      const std::string& device_code, std::string& error_out);
 
-    // OAuth 2.0 Desktop/Web Code Flow (suporta drive.readonly completo sem invalid_scope!)
+    // OAuth 2.0 Web/Desktop Code Flow (suporta drive.readonly + drive.file!)
     bool exchangeAuthCode(const std::string& client_id, const std::string& client_secret,
-                          const std::string& auth_code, std::string& error_out);
+                          const std::string& auth_code, const std::string& redirect_uri,
+                          std::string& error_out);
 
     bool listFolder(const std::string& folder_id, std::vector<DriveEntry>& out_entries, std::string& error_out);
     bool downloadFile(const std::string& file_id, const std::string& local_path,
