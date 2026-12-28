@@ -1,15 +1,14 @@
 # DriveNX
 
-**Native Nintendo Switch (Atmosphère) homebrew client for Google Drive** featuring a **720p Material 3 Google Drive HUD**, **Smart TV-style QR Code login (OAuth 2.0 Device Code Flow)**, **1-click Switch Save Backup (`ZR`)**, **direct FFmpeg video streaming (any format)**, and a **Universal Smart Installer** for ports, homebrews, overlays, themes, Switch packages, and emulator ROMs — no PC, USB cable, or external server required.
+**Native Nintendo Switch (Atmosphère) homebrew client for Google Drive** featuring a **720p Material 3 Google Drive HUD**, **Phone QR Code Setup (zero typing on Switch)**, **1-click Switch Save Backup (`ZR`)**, **direct FFmpeg video streaming (any format)**, and a **Universal Smart Installer** for ports, homebrews, overlays, themes, Switch packages, and emulator ROMs — no PC, USB cable, or external server required.
 
 ---
 
 ## Features
 
-- **Smart TV-Style QR Code Login (Automatic Approval):**
-  - Uses Google's official **OAuth 2.0 Device Code Flow** (the same flow used by YouTube/Netflix on Smart TVs).
-  - DriveNX displays a **QR Code** and a short pairing code on your Switch screen.
-  - Scan it with your phone, enter the short code, and tap **Allow** — **the Switch automatically detects approval in seconds and logs right into your Google Drive** without typing any token back on the console!
+- **Phone QR Code Setup (Zero Typing on Switch):**
+  - DriveNX hosts a temporary local setup page on your Wi-Fi (`http://<Switch-IP>:8080`) and displays a **QR Code** on the Switch screen.
+  - Scan it with your phone (same Wi-Fi), paste your Google Cloud **Desktop app** Client ID & Secret, tap **Sign in with Google**, and paste the resulting `http://127.0.0.1/?code=...` URL back — the phone sends everything straight to the Switch automatically!
   - Saves a permanent `refresh_token` locally to `sdmc:/config/drivenx/config.json`.
 - **Authentic 720p Google Drive HUD:**
   - Crisp 1280×720 Material 3 light interface rendered directly on the Switch framebuffer using the native Nintendo Switch system font (`PlSharedFontType_Standard`), with sidebar navigation, SD free-space meter, high-resolution QR Code login, and progress modals.
@@ -54,9 +53,9 @@
    - Open `https://console.cloud.google.com` and create a free project (e.g. `DriveNX`).
    - Go to **APIs & Services → Library** and enable **Google Drive API**.
    - Go to **OAuth consent screen** (*External*) and add your Google email under **Test users**.
-   - Go to **Credentials → Create Credentials → OAuth client ID** and select **TVs and Limited Input devices**.
+   - Go to **Credentials → Create Credentials → OAuth client ID** and select **Desktop app** (**do NOT select "TVs and Limited Input devices"** — Google blocks `drive.readonly` and `http://127.0.0.1` on TV clients with `Error 400: invalid_request`).
    - Copy the **Client ID** and **Client Secret**.
-4. Press `A` in DriveNX, enter your **Client ID** and **Client Secret**, scan the **QR Code** with your phone, enter the short pairing code, and tap **Allow**. DriveNX automatically detects the approval and opens your Google Drive!
+4. In DriveNX, scan the **QR Code** on screen with your phone (connected to the same Wi-Fi), paste your **Desktop app Client ID & Secret**, tap **Open Google Sign-In → Allow**, copy the `http://127.0.0.1/?code=...` URL from the address bar, and tap **Send to Switch**. DriveNX connects immediately and opens your Google Drive!
 
 ---
 

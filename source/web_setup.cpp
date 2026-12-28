@@ -86,6 +86,7 @@ button{width:100%;padding:13px;border:0;border-radius:12px;font-size:15px;font-w
 <b>Google Cloud (1 vez):</b><br>
 1. console.cloud.google.com → ative <b>Google Drive API</b><br>
 2. Em Credenciais → Criar ID OAuth → tipo <b>App para computador (Desktop app)</b><br>
+   <span style="color:#b91c1c"><b>Atenção:</b> NÃO use "TVs e dispositivos de entrada limitada" (dá Error 400).</span><br>
 3. Em Tela OAuth (Externo), adicione seu e-mail em Usuários de teste
 </div>
 <form method="POST" action="/save">
