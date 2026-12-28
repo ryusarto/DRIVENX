@@ -83,11 +83,11 @@ button{width:100%;padding:13px;border:0;border-radius:12px;font-size:15px;font-w
 <h1>DriveNX — Setup pelo Celular</h1>
 <p>Cole suas credenciais aqui — zero digitação no Switch!</p>
 <div class="step">
-<b>Google Cloud (1 vez):</b><br>
-1. console.cloud.google.com → ative <b>Google Drive API</b><br>
-2. Em Credenciais → Criar ID OAuth → tipo <b>App para computador (Desktop app)</b><br>
-   <span style="color:#b91c1c"><b>Atenção:</b> NÃO use "TVs e dispositivos de entrada limitada" (dá Error 400).</span><br>
-3. Em Tela OAuth (Externo), adicione seu e-mail em Usuários de teste
+<b>Google Cloud (1 vez — 2 min):</b><br>
+1. console.cloud.google.com → ative a <b>Google Drive API</b><br>
+2. Em <b>Google Auth Platform → Clientes → + Criar cliente</b> → tipo <b>App para computador (Desktop app)</b><br>
+   <span style="color:#b91c1c"><b>Atenção:</b> NÃO use "TV e entrada limitada" (dá Erro 400).</span><br>
+3. Em <b>Google Auth Platform → Público-alvo → Usuários de teste → + Adicionar usuários</b>, adicione o <b>seu e-mail Gmail</b> e salve (sem isso dá Erro 403!).
 </div>
 <form method="POST" action="/save">
 <label>1. Client ID (Desktop app)</label>

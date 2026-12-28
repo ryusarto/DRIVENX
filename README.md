@@ -52,8 +52,8 @@
 3. Follow the on-screen guide (one-time setup, ~2 minutes):
    - Open `https://console.cloud.google.com` and create a free project (e.g. `DriveNX`).
    - Go to **APIs & Services → Library** and enable **Google Drive API**.
-   - Go to **OAuth consent screen** (*External*) and add your Google email under **Test users**.
-   - Go to **Credentials → Create Credentials → OAuth client ID** and select **Desktop app** (**do NOT select "TVs and Limited Input devices"** — Google blocks `drive.readonly` and `http://127.0.0.1` on TV clients with `Error 400: invalid_request`).
+   - Go to **Google Auth Platform → Audience** (*External*) → scroll to **Test users** → click **+ Add users** and add your Gmail address (without this step, Google returns `Error 403: access_denied`).
+   - Go to **Google Auth Platform → Clients → + Create client** and select **Desktop app** (**do NOT select "TVs and Limited Input devices"** — Google blocks `drive.readonly` and `http://127.0.0.1` on TV clients with `Error 400: invalid_request`).
    - Copy the **Client ID** and **Client Secret**.
 4. In DriveNX, scan the **QR Code** on screen with your phone (connected to the same Wi-Fi), paste your **Desktop app Client ID & Secret**, tap **Open Google Sign-In → Allow**, copy the `http://127.0.0.1/?code=...` URL from the address bar, and tap **Send to Switch**. DriveNX connects immediately and opens your Google Drive!
 
