@@ -317,13 +317,14 @@ bool runGuidedSetup(GDriveClient& client, PadState& pad) {
         }
 
         int rx = cx + 375;
-        gfx_text(rx, cy + 106, 18.0f, GD_BLUE(), "Configure tudo copiando e colando no celular:");
-        gfx_text(rx, cy + 146, 16.0f, GD_TEXT(), "1. Aponte a câmera do celular para o QR Code ao lado");
-        gfx_text(rx, cy + 180, 16.0f, GD_TEXT(), "   (mesmo Wi-Fi do Switch) ou digite o endereço azul.");
-        gfx_text(rx, cy + 220, 16.0f, GD_TEXT(), "2. No Google Cloud, crie ID OAuth tipo 'Desktop app'");
-        gfx_text(rx, cy + 254, 16.0f, GD_TEXT(), "   (permite ler todo o Drive sem erro invalid_scope).");
-        gfx_text(rx, cy + 294, 16.0f, GD_TEXT(), "3. Cole Client ID + Secret na página do celular,");
-        gfx_text(rx, cy + 328, 16.0f, GD_TEXT(), "   faça login no Google e clique 'Enviar para o Switch'.");
+        gfx_text(rx, cy + 102, 18.0f, GD_BLUE(), "Configure tudo copiando e colando no celular:");
+        gfx_text(rx, cy + 138, 16.0f, GD_TEXT(), "1. Aponte a câmera do celular para o QR Code ao lado");
+        gfx_text(rx, cy + 166, 15.0f, GD_MUTED(), "   (mesmo Wi-Fi do Switch) ou digite o endereço azul.");
+        gfx_text(rx, cy + 204, 16.0f, GD_TEXT(), "2. No Google Cloud: ative a Google Drive API e crie");
+        gfx_text(rx, cy + 232, 15.0f, GD_MUTED(), "   um cliente tipo 'App para computador (Desktop app)'.");
+        gfx_text(rx, cy + 270, 16.0f, GD_TEXT(), "3. Em 'Público-alvo -> Usuários de teste', adicione");
+        gfx_text(rx, cy + 298, 15.0f, GD_RED(), "   o SEU próprio Gmail (obrigatório p/ não dar Erro 403!).");
+        gfx_text(rx, cy + 336, 16.0f, GD_TEXT(), "4. Cole Client ID + Secret no celular, faça login e envie.");
 
         if (!err_msg.empty()) {
             gfx_rounded_rect(rx, cy + 376, 540, 46, 10, gfx_rgb(253, 237, 237));
