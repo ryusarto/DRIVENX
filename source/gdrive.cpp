@@ -229,6 +229,65 @@ DevicePollResult GDriveClient::pollDeviceToken(const std::string& client_id, con
     return DevicePollResult::FAILED;
 }
 
+bool GDriveClient::exchangeAuthCode(const std::string& client_id, const std::string& client_secret,
+                                    const std::string& auth_code, std::string& error_out) {
+    CURL* curl = curl_easy_init();
+    if (!curl) {
+        error_out = "Falha ao inicializar libcurl.";
+        return false;
+    }
+
+    std::string response;
+    std::string post_fields = "grant_type=authorization_code"
+                              "&code=" + urlEncode(auth_code) +
+                              "&client_id=" + urlEncode(client_id) +
+                              "&client_secret=" + urlEncode(client_secret) +
+                              "&redirect_uri=" + urlEncode("http://127.0.0.1");
+
+    curl_easy_setopt(curl, CURLOPT_URL, "https://oauth2.googleapis.com/token");
+    curl_easy_setopt(curl, CURLOPT_POST, 1L);
+    curl_easy_setopt(curl, CURLOPT_POSTFIELDS, post_fields.c_str());
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeToString);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
+
+    CURLcode res = curl_easy_perform(curl);
+    long http_code = 0;
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code);
+    curl_easy_cleanup(curl);
+
+    if (res != CURLE_OK) {
+        error_out = std::string("Erro de rede no OAuth: ") + curl_easy_strerror(res);
+        return false;
+    }
+    if (http_code != 200) {
+        error_out = "Google OAuth HTTP " + std::to_string(http_code) + ": " + response.substr(0, 140);
+        return false;
+    }
+
+    json_error_t jerr;
+    json_t* root = json_loads(response.c_str(), 0, &jerr);
+    if (!root) {
+        error_out = "JSON invalido do Google.";
+        return false;
+    }
+    json_t* atok = json_object_get(root, "access_token");
+    json_t* rtok = json_object_get(root, "refresh_token");
+    if (!atok || !json_is_string(atok)) {
+        json_decref(root);
+        error_out = "access_token ausente na resposta do Google.";
+        return false;
+    }
+    cfg_.client_id = client_id;
+    cfg_.client_secret = client_secret;
+    cfg_.access_token = json_string_value(atok);
+    if (rtok && json_is_string(rtok)) cfg_.refresh_token = json_string_value(rtok);
+    cfg_.root_folder_id = "root";
+    json_decref(root);
+    return true;
+}
+
 bool GDriveClient::refreshAccessToken(std::string& error_out) {
     CURL* curl = curl_easy_init();
     if (!curl) {

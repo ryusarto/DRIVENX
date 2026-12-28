@@ -16,6 +16,7 @@
 #include "qrcodegen.h"
 #include "save_backup.hpp"
 #include "video_player.hpp"
+#include "web_setup.hpp"
 
 namespace {
 
@@ -291,132 +292,75 @@ void drawDriveModal(const std::string& title, const std::string& l1, const std::
 }
 
 bool runGuidedSetup(GDriveClient& client, PadState& pad) {
-    std::string client_id;
-    std::string client_secret;
+    PhoneSetupServer web;
+    bool web_ok = web.start(8080);
     std::string err_msg;
 
     while (appletMainLoop()) {
         gfx_begin_frame();
         gfx_clear(GD_BG());
 
-        int cw = 880, ch = 520;
+        int cw = 960, ch = 540;
         int cx = (GFX_W - cw) / 2, cy = (GFX_H - ch) / 2;
         gfx_rounded_rect(cx, cy, cw, ch, 20, GD_SURFACE());
         gfx_rounded_rect_outline(cx, cy, cw, ch, 20, 1, GD_BORDER());
 
-        gfx_icon_drive_triangle(cx + 36, cy + 32, 34);
-        gfx_text(cx + 82, cy + 34, 26.0f, GD_TEXT(), "DriveNX — Conectar ao Google Drive");
-        gfx_hline(cx + 36, cy + 84, cw - 72, GD_BORDER());
+        gfx_icon_drive_triangle(cx + 36, cy + 28, 34);
+        gfx_text(cx + 82, cy + 30, 26.0f, GD_TEXT(), "DriveNX — Configurar pelo Celular (Zero Digitação)");
+        gfx_hline(cx + 36, cy + 80, cw - 72, GD_BORDER());
 
-        gfx_text(cx + 36, cy + 104, 18.0f, GD_BLUE(), "PASSO 1 — Crie seu acesso grátis no Google Cloud (2 min):");
-        gfx_text(cx + 44, cy + 142, 16.0f, GD_TEXT(), "1. Abra console.cloud.google.com e crie um projeto (ex: DriveNX)");
-        gfx_text(cx + 44, cy + 174, 16.0f, GD_TEXT(), "2. Em APIs e Serviços -> Biblioteca, ative a Google Drive API");
-        gfx_text(cx + 44, cy + 206, 16.0f, GD_TEXT(), "3. Em Tela de permissão OAuth (Externo), adicione seu e-mail em Usuários de teste");
-        gfx_text(cx + 44, cy + 238, 16.0f, GD_TEXT(), "4. Em Credenciais -> Criar ID OAuth (tipo: TVs e dispositivos de entrada limitada)");
-        gfx_text(cx + 44, cy + 270, 16.0f, GD_TEXT(), "5. Copie o ID do cliente e a Chave secreta e aperte [A] abaixo.");
+        if (web_ok) {
+            drawQrCodeGfx(web.url(), cx + 195, cy + 290, 270);
+            gfx_text_centered(cx + 195, cy + 448, 16.0f, GD_BLUE(), web.url().c_str());
+        } else {
+            gfx_text(cx + 44, cy + 200, 17.0f, GD_RED(), "Wi-Fi desconectado! Conecte o Switch no Wi-Fi.");
+        }
+
+        int rx = cx + 375;
+        gfx_text(rx, cy + 106, 18.0f, GD_BLUE(), "Configure tudo copiando e colando no celular:");
+        gfx_text(rx, cy + 146, 16.0f, GD_TEXT(), "1. Aponte a câmera do celular para o QR Code ao lado");
+        gfx_text(rx, cy + 180, 16.0f, GD_TEXT(), "   (mesmo Wi-Fi do Switch) ou digite o endereço azul.");
+        gfx_text(rx, cy + 220, 16.0f, GD_TEXT(), "2. No Google Cloud, crie ID OAuth tipo 'Desktop app'");
+        gfx_text(rx, cy + 254, 16.0f, GD_TEXT(), "   (permite ler todo o Drive sem erro invalid_scope).");
+        gfx_text(rx, cy + 294, 16.0f, GD_TEXT(), "3. Cole Client ID + Secret na página do celular,");
+        gfx_text(rx, cy + 328, 16.0f, GD_TEXT(), "   faça login no Google e clique 'Enviar para o Switch'.");
 
         if (!err_msg.empty()) {
-            gfx_rounded_rect(cx + 36, cy + 320, cw - 72, 44, 10, gfx_rgb(253, 237, 237));
-            gfx_text_clipped(cx + 52, cy + 333, cw - 104, 15.0f, GD_RED(), ("Aviso: " + err_msg).c_str());
+            gfx_rounded_rect(rx, cy + 376, 540, 46, 10, gfx_rgb(253, 237, 237));
+            gfx_text_clipped(rx + 14, cy + 390, 512, 14.0f, GD_RED(), ("Aviso: " + err_msg).c_str());
+        } else {
+            gfx_text(rx, cy + 388, 16.0f, GD_GREEN(), "Aguardando envio do celular...");
         }
 
-        // Primary blue button
-        gfx_rounded_rect(cx + 36, cy + ch - 82, 460, 48, 24, GD_BLUE());
-        gfx_text_centered(cx + 36 + 230, cy + ch - 67, 17.0f, GD_SURFACE(), "[A] Digitar Client ID e Secret (gerar QR Code)");
-
-        gfx_rounded_rect(cx + cw - 176, cy + ch - 82, 140, 48, 24, GD_PILL_BG());
-        gfx_text_centered(cx + cw - 106, cy + ch - 67, 17.0f, GD_TEXT(), "[+] Sair");
-
+        gfx_rounded_rect(cx + cw - 176, cy + ch - 72, 140, 44, 22, GD_PILL_BG());
+        gfx_text_centered(cx + cw - 106, cy + ch - 58, 16.0f, GD_TEXT(), "[+] Sair");
         gfx_end_frame();
 
-        bool proceed = false;
         while (appletMainLoop()) {
             padUpdate(&pad);
             u64 kDown = padGetButtonsDown(&pad);
-            if (kDown & HidNpadButton_Plus) return false;
-            if (kDown & HidNpadButton_A) {
-                if (!showKeyboard("Google Client ID", "ID do cliente OAuth (...apps.googleusercontent.com)", client_id)) {
-                    continue;
-                }
-                if (!showKeyboard("Google Client Secret", "Chave secreta do cliente", client_secret)) {
-                    continue;
-                }
-                proceed = true;
-                break;
+            if (kDown & HidNpadButton_Plus) {
+                web.stop();
+                return false;
             }
-            svcSleepThread(16000000ULL);
-        }
-        if (!proceed) continue;
-
-        drawDriveModal("Gerando pareamento no Google...", "Solicitando QR Code e código de dispositivo...", "", -1.0, GD_BLUE(), "");
-
-        DeviceAuthSession sess;
-        std::string derr;
-        if (!client.startDeviceFlow(client_id, sess, derr)) {
-            err_msg = derr;
-            continue;
-        }
-
-        auto draw_qr_screen = [&](int dots) {
-            gfx_begin_frame();
-            gfx_clear(GD_BG());
-            int qw = 920, qh = 520;
-            int qx = (GFX_W - qw) / 2, qy = (GFX_H - qh) / 2;
-            gfx_rounded_rect(qx, qy, qw, qh, 20, GD_SURFACE());
-            gfx_rounded_rect_outline(qx, qy, qw, qh, 20, 1, GD_BORDER());
-
-            gfx_icon_drive_triangle(qx + 36, qy + 28, 30);
-            gfx_text(qx + 78, qy + 30, 24.0f, GD_TEXT(), "PASSO 2 — Escaneie o QR Code no celular");
-
-            // Left: crisp high-res QR Code
-            drawQrCodeGfx(sess.verification_url, qx + 210, qy + 280, 280);
-
-            // Right: URL + Big Pairing Code
-            int rx = qx + 400;
-            gfx_text(rx, qy + 128, 16.0f, GD_MUTED(), "1. Aponte a câmera do celular para o QR Code ou abra:");
-            gfx_text_clipped(rx, qy + 158, 480, 18.0f, GD_BLUE(), sess.verification_url.c_str());
-
-            gfx_text(rx, qy + 210, 16.0f, GD_MUTED(), "2. Digite este código no navegador:");
-            gfx_rounded_rect(rx, qy + 242, 340, 72, 14, GD_SEL_BG());
-            gfx_text_centered(rx + 170, qy + 258, 34.0f, GD_SEL_TEXT(), sess.user_code.c_str());
-
-            std::string wait_s = "Aguardando você clicar em 'Permitir'" + std::string(dots, '.');
-            gfx_text(rx, qy + 344, 17.0f, GD_GREEN(), wait_s.c_str());
-            gfx_text(rx, qy + 440, 15.0f, GD_MUTED(), "[B] Voltar    |    [+] Sair");
-            gfx_end_frame();
-        };
-
-        draw_qr_screen(1);
-        auto last_poll = std::chrono::steady_clock::now();
-        int dots = 1;
-
-        while (appletMainLoop()) {
-            padUpdate(&pad);
-            u64 kDown = padGetButtonsDown(&pad);
-            if (kDown & HidNpadButton_Plus) return false;
-            if (kDown & HidNpadButton_B) break;
-
-            auto now = std::chrono::steady_clock::now();
-            auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(now - last_poll).count();
-            if (elapsed >= sess.interval_sec) {
-                last_poll = now;
-                dots = (dots % 3) + 1;
-                std::string perr;
-                DevicePollResult pr = client.pollDeviceToken(client_id, client_secret, sess.device_code, perr);
-                if (pr == DevicePollResult::SUCCESS) {
+            PhoneSetupPayload payload;
+            if (web_ok && web.poll(payload) && payload.received) {
+                drawDriveModal("Conectando ao Google Drive...", "Trocando código por refresh_token permanente...", "", -1.0, GD_BLUE(), "");
+                std::string oerr;
+                if (client.exchangeAuthCode(payload.client_id, payload.client_secret, payload.auth_code, oerr)) {
                     std::string serr;
                     client.saveConfig(CONFIG_PATH, serr);
+                    web.stop();
                     return true;
-                } else if (pr == DevicePollResult::FAILED) {
-                    err_msg = perr;
-                    break;
                 } else {
-                    draw_qr_screen(dots);
+                    err_msg = oerr;
+                    break;
                 }
             }
-            svcSleepThread(50'000'000ULL);
+            svcSleepThread(30'000'000ULL);
         }
     }
+    web.stop();
     return false;
 }
 
