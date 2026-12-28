@@ -1,6 +1,6 @@
 # DriveNX
 
-**Native Nintendo Switch (Atmosphère) homebrew client for Google Drive** featuring a **Smart TV-style QR Code login (OAuth 2.0 Device Code Flow)** and a **Universal Smart Installer** for ports, homebrews, overlays, themes, Switch packages, and emulator ROMs — no PC, USB cable, or external server required.
+**Native Nintendo Switch (Atmosphère) homebrew client for Google Drive** featuring a **720p Material 3 Google Drive HUD**, **Smart TV-style QR Code login (OAuth 2.0 Device Code Flow)**, **1-click Switch Save Backup (`ZR`)**, **direct FFmpeg video streaming (any format)**, and a **Universal Smart Installer** for ports, homebrews, overlays, themes, Switch packages, and emulator ROMs — no PC, USB cable, or external server required.
 
 ---
 
@@ -11,6 +11,14 @@
   - DriveNX displays a **QR Code** and a short pairing code on your Switch screen.
   - Scan it with your phone, enter the short code, and tap **Allow** — **the Switch automatically detects approval in seconds and logs right into your Google Drive** without typing any token back on the console!
   - Saves a permanent `refresh_token` locally to `sdmc:/config/drivenx/config.json`.
+- **Authentic 720p Google Drive HUD:**
+  - Crisp 1280×720 Material 3 light interface rendered directly on the Switch framebuffer using the native Nintendo Switch system font (`PlSharedFontType_Standard`), with sidebar navigation, SD free-space meter, high-resolution QR Code login, and progress modals.
+- **1-Click Switch Save Backup (`ZR`):**
+  - Press **`ZR`** to automatically create a **`Switch Saves Backup`** folder in your Google Drive root (or reuse the existing folder on subsequent runs for fast incremental updates).
+  - Enumerates all user account saves (`FsSaveDataSpaceId_User`), resolves real game titles, zips each save into `<GameName>_<TitleID>.zip`, and uploads/updates them directly in place.
+- **Direct Video Streaming (`[VID]` — Any Format via FFmpeg 7):**
+  - Press **`A`** on any video file (`.mp4`, `.mkv`, `.avi`, `.mov`, `.webm`, `.flv`, `.ts`, `.m4v`, `.wmv`, `.ogv`, `.mpg`, `.3gp`, `.m2ts`) to stream it directly from Google Drive without downloading to the SD card — **works even for videos larger than 4 GB on FAT32 SD cards**.
+  - Uses a custom `libcurl` `AVIOContext` with 1 MB range caching + HTTP `Range` seek, 3-thread FFmpeg decoding (H.264, H.265/HEVC, VP8/VP9, AV1 via `dav1d`, AAC, MP3, Opus, AC3, FLAC), 720p aspect-preserving playback, 48 kHz stereo `audout` audio, and an auto-hiding player HUD (`A` Play/Pause, `←/→` ±10s, `L/R` ±60s, `Y` toggle HUD, `B` exit).
 - **Direct Streaming Downloads to SD:**
   - Streams files directly from Google Drive to `sdmc:/switch/drivenx/tmp/` with a 256 KB write buffer so large archives never exhaust the Switch's 4 GB RAM.
   - Automatic FAT32 4 GiB single-file limit check before downloading.
@@ -57,12 +65,23 @@
 | Button | Action |
 | :--- | :--- |
 | `Up / Down` | Navigate folders and files |
-| `A` | Open folder / Download & Smart Install selected file |
-| `B` | Go to parent folder |
+| `A` | Open folder / Stream video (`[VID]`) / Download & Smart Install selected file |
+| `B` | Go to parent folder (or exit video player / cancel backup) |
 | `X` | Refresh current Google Drive folder |
 | `Y` | Toggle config/save protection (`.ini`, `.toml`, `.sav`, `.cfg`, `.json`) |
+| `ZR` | **1-Click Backup of all Switch saves** to `Switch Saves Backup/` on Google Drive |
 | `-` (Minus) | Re-run QR Code setup / switch Google account |
 | `+` (Plus) | Exit |
+
+### Video Player Controls (during streaming)
+
+| Button | Action |
+| :--- | :--- |
+| `A` | Play / Pause |
+| `Left / Right` | Seek -10s / +10s |
+| `L / R` | Seek -60s / +60s |
+| `Y` | Show / hide player HUD (auto-hides after 4s) |
+| `B` / `+` | Stop streaming and return to Drive browser |
 
 ---
 
@@ -70,13 +89,13 @@
 
 - `DriveNX.nro` contains **no hardcoded credentials, tokens, or personal paths**.
 - Each user authenticates with their own Google Cloud OAuth client and stores tokens locally on their SD card (`sdmc:/config/drivenx/config.json`).
-- Only read-only scope (`drive.readonly`) is requested — DriveNX never modifies or deletes files in your Google Drive.
+- Requests `drive.readonly` (to browse and stream/download your files) and `drive.file` (exclusively to create and update files inside `Switch Saves Backup/` created by DriveNX).
 
 ---
 
 ## Building from Source
 
-Requires **devkitPro** (`devkitA64`, `libnx`, `switch-tools`, `switch-curl`, `switch-jansson`, `switch-zlib`, `switch-mbedtls`):
+Requires **devkitPro** (`devkitA64`, `libnx`, `switch-tools`, `switch-curl`, `switch-jansson`, `switch-zlib`, `switch-mbedtls`, `switch-ffmpeg`):
 
 ```bash
 make -j$(nproc)

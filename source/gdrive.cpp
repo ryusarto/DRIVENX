@@ -110,7 +110,7 @@ bool GDriveClient::startDeviceFlow(const std::string& client_id, DeviceAuthSessi
 
     std::string response;
     std::string post_fields = "client_id=" + urlEncode(client_id) +
-                              "&scope=" + urlEncode("https://www.googleapis.com/auth/drive.readonly");
+                              "&scope=" + urlEncode("https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.file");
 
     curl_easy_setopt(curl, CURLOPT_URL, "https://oauth2.googleapis.com/device/code");
     curl_easy_setopt(curl, CURLOPT_POST, 1L);
@@ -442,4 +442,202 @@ bool GDriveClient::downloadFile(const std::string& file_id, const std::string& l
         on_progress(ctx.downloaded, ctx.total ? ctx.total : ctx.downloaded, speed);
     }
     return true;
+}
+
+bool GDriveClient::ensureFolder(const std::string& parent_id, const std::string& folder_name,
+                                std::string& folder_id_out, std::string& error_out) {
+    // 1. Check if folder already exists inside parent_id
+    std::vector<DriveEntry> entries;
+    if (listFolder(parent_id, entries, error_out)) {
+        for (const auto& e : entries) {
+            if (e.is_folder && e.name == folder_name) {
+                folder_id_out = e.id;
+                return true;
+            }
+        }
+    }
+
+    // 2. Create new folder via Drive API v3
+    CURL* curl = curl_easy_init();
+    if (!curl) {
+        error_out = "Falha ao inicializar libcurl.";
+        return false;
+    }
+
+    json_t* meta = json_object();
+    json_object_set_new(meta, "name", json_string(folder_name.c_str()));
+    json_object_set_new(meta, "mimeType", json_string("application/vnd.google-apps.folder"));
+    json_t* parents = json_array();
+    json_array_append_new(parents, json_string(parent_id.c_str()));
+    json_object_set_new(meta, "parents", parents);
+    char* body_c = json_dumps(meta, JSON_COMPACT);
+    std::string body = body_c ? body_c : "{}";
+    free(body_c);
+    json_decref(meta);
+
+    std::string response;
+    struct curl_slist* headers = nullptr;
+    std::string auth_hdr = "Authorization: Bearer " + cfg_.access_token;
+    headers = curl_slist_append(headers, auth_hdr.c_str());
+    headers = curl_slist_append(headers, "Content-Type: application/json; charset=UTF-8");
+
+    curl_easy_setopt(curl, CURLOPT_URL, "https://www.googleapis.com/drive/v3/files?fields=id");
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+    curl_easy_setopt(curl, CURLOPT_POST, 1L);
+    curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body.c_str());
+    curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, static_cast<long>(body.size()));
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeToString);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
+
+    CURLcode res = curl_easy_perform(curl);
+    long http_code = 0;
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code);
+    curl_slist_free_all(headers);
+    curl_easy_cleanup(curl);
+
+    if (res != CURLE_OK) {
+        error_out = std::string("Erro de rede ao criar pasta: ") + curl_easy_strerror(res);
+        return false;
+    }
+    if (http_code == 403 || http_code == 401) {
+        error_out = "Permissao de escrita negada (HTTP " + std::to_string(http_code) + "). Aperte [-] para reconectar conta.";
+        return false;
+    }
+    if (http_code != 200 && http_code != 201) {
+        error_out = "Erro ao criar pasta no Drive (HTTP " + std::to_string(http_code) + ")";
+        return false;
+    }
+
+    json_error_t jerr;
+    json_t* root = json_loads(response.c_str(), 0, &jerr);
+    if (!root) {
+        error_out = "Resposta invalida ao criar pasta.";
+        return false;
+    }
+    json_t* id = json_object_get(root, "id");
+    if (!id || !json_is_string(id)) {
+        json_decref(root);
+        error_out = "ID da pasta ausente na resposta.";
+        return false;
+    }
+    folder_id_out = json_string_value(id);
+    json_decref(root);
+    return true;
+}
+
+bool GDriveClient::uploadOrUpdateFile(const std::string& parent_id, const std::string& filename,
+                                      const std::string& local_path, std::string& error_out) {
+    // Read local zip into memory (saves are typically KB to a few MB)
+    FILE* fp = fopen(local_path.c_str(), "rb");
+    if (!fp) {
+        error_out = "Nao foi possivel ler ZIP temporario do save.";
+        return false;
+    }
+    fseek(fp, 0, SEEK_END);
+    long sz = ftell(fp);
+    fseek(fp, 0, SEEK_SET);
+    if (sz <= 0) {
+        fclose(fp);
+        error_out = "ZIP de save vazio.";
+        return false;
+    }
+    std::string file_data(static_cast<size_t>(sz), '\0');
+    size_t rd = fread(&file_data[0], 1, static_cast<size_t>(sz), fp);
+    fclose(fp);
+    file_data.resize(rd);
+
+    // Check if file already exists in backup folder -> update in place (fast backup!)
+    std::string existing_id;
+    std::vector<DriveEntry> entries;
+    std::string lerr;
+    if (listFolder(parent_id, entries, lerr)) {
+        for (const auto& e : entries) {
+            if (!e.is_folder && e.name == filename) {
+                existing_id = e.id;
+                break;
+            }
+        }
+    }
+
+    CURL* curl = curl_easy_init();
+    if (!curl) {
+        error_out = "Falha ao inicializar libcurl.";
+        return false;
+    }
+
+    std::string response;
+    struct curl_slist* headers = nullptr;
+    std::string auth_hdr = "Authorization: Bearer " + cfg_.access_token;
+    headers = curl_slist_append(headers, auth_hdr.c_str());
+
+    std::string payload;
+    if (!existing_id.empty()) {
+        // PATCH existing file content
+        std::string url = "https://www.googleapis.com/upload/drive/v3/files/" + urlEncode(existing_id) + "?uploadType=media";
+        headers = curl_slist_append(headers, "Content-Type: application/zip");
+        curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+        curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "PATCH");
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, file_data.data());
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(file_data.size()));
+    } else {
+        // Multipart upload (metadata + zip bytes)
+        json_t* meta = json_object();
+        json_object_set_new(meta, "name", json_string(filename.c_str()));
+        json_t* parents = json_array();
+        json_array_append_new(parents, json_string(parent_id.c_str()));
+        json_object_set_new(meta, "parents", parents);
+        char* meta_c = json_dumps(meta, JSON_COMPACT);
+        std::string meta_str = meta_c ? meta_c : "{}";
+        free(meta_c);
+        json_decref(meta);
+
+        const std::string boundary = "----DriveNXSaveBackupBoundary7MA4YWxkTrZu0gW";
+        payload.reserve(meta_str.size() + file_data.size() + 256);
+        payload += "--" + boundary + "\r\n";
+        payload += "Content-Type: application/json; charset=UTF-8\r\n\r\n";
+        payload += meta_str + "\r\n";
+        payload += "--" + boundary + "\r\n";
+        payload += "Content-Type: application/zip\r\n\r\n";
+        payload.append(file_data);
+        payload += "\r\n--" + boundary + "--\r\n";
+
+        std::string ct = "Content-Type: multipart/related; boundary=" + boundary;
+        headers = curl_slist_append(headers, ct.c_str());
+        curl_easy_setopt(curl, CURLOPT_URL, "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart");
+        curl_easy_setopt(curl, CURLOPT_POST, 1L);
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, payload.data());
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(payload.size()));
+    }
+
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeToString);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 120L);
+
+    CURLcode res = curl_easy_perform(curl);
+    long http_code = 0;
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code);
+    curl_slist_free_all(headers);
+    curl_easy_cleanup(curl);
+
+    if (res != CURLE_OK) {
+        error_out = std::string("Erro de rede no upload: ") + curl_easy_strerror(res);
+        return false;
+    }
+    if (http_code == 403 || http_code == 401) {
+        error_out = "Sem permissao de escrita (HTTP " + std::to_string(http_code) + "). Aperte [-] para reconectar conta.";
+        return false;
+    }
+    if (http_code != 200 && http_code != 201) {
+        error_out = "Upload Drive falhou (HTTP " + std::to_string(http_code) + ")";
+        return false;
+    }
+    return true;
+}
+
+std::string GDriveClient::buildStreamUrl(const std::string& file_id) const {
+    return "https://www.googleapis.com/drive/v3/files/" + urlEncode(file_id) + "?alt=media";
 }

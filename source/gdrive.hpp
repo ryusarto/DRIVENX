@@ -51,6 +51,11 @@ public:
     bool listFolder(const std::string& folder_id, std::vector<DriveEntry>& out_entries, std::string& error_out);
     bool downloadFile(const std::string& file_id, const std::string& local_path,
                       uint64_t expected_size, ProgressCallback on_progress, std::string& error_out);
+    bool ensureFolder(const std::string& parent_id, const std::string& folder_name,
+                      std::string& folder_id_out, std::string& error_out);
+    bool uploadOrUpdateFile(const std::string& parent_id, const std::string& filename,
+                            const std::string& local_path, std::string& error_out);
+    std::string buildStreamUrl(const std::string& file_id) const;
 
     const DriveConfig& config() const { return cfg_; }
 
